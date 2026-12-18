@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Door status display</title>
+<meta name="claude:search" content="A full-screen office door sign that shows whether the person inside is in a scheduled meeting, in an informal huddle, available or away. It reads a Microsoft 365 calendar and Teams presence and turns the screen red, yellow, green or gray with large text. Built to run on an old phone in kiosk mode; a demo mode cycles through sample states.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--red:#c8102e;--yel:#f2b705;--grn:#0f8a4a;--gry:#2b3038;--off:#000;--ink:#fff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--gry);color:var(--ink);font:17px/1.4 Inter,system-ui,sans-serif;overflow:hidden;transition:background .6s}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#sign{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:2.5vh;padding:6vh 7vw;text-align:center;transition:transform 2s}
+#who{font:600 clamp(16px,4.2vw,28px)/1.2 Inter,sans-serif;opacity:.85}
+#head{font:800 clamp(44px,15vw,120px)/1 "Inter Tight",sans-serif;letter-spacing:-.01em}
+#what{font:600 clamp(24px,8vw,64px)/1.1 "Inter Tight",sans-serif;overflow-wrap:anywhere}
+#until{font:600 clamp(18px,5.5vw,40px)/1.2 Inter,sans-serif;opacity:.9}
+#dnd{font:800 clamp(26px,9vw,72px)/1.05 "Inter Tight",sans-serif;padding:2vh 3vw;border:.6vw solid currentColor;border-radius:2vw;margin-inline:auto;max-width:100%}
+#next{font:400 clamp(15px,4vw,26px)/1.3 Inter,sans-serif;opacity:.8}
+#err{font:400 14px/1.3 Inter,sans-serif;opacity:.7}
+.yel{color:#1a1400}
+#gear{position:fixed;top:0;right:0;width:64px;height:64px;opacity:.12;background:none;border:0;color:inherit;font-size:28px;cursor:pointer}
+#gear:focus-visible{opacity:1;outline:2px solid #fff}
+</style>
+<main id="sign" aria-live="polite">
+  <div id="who"></div>
+  <div id="head">Loading…</div>
+  <div id="what"></div>
+  <div id="until"></div>
+  <div id="dnd" hidden>PLEASE DO NOT DISTURB</div>
+  <div id="next"></div>
+  <div id="err"></div>
+</main>
+<button id="gear" aria-label="Settings">⚙</button>
+
+<style>
+#set{position:fixed;inset:0;background:#111;color:#eee;overflow:auto;padding:20px 16px 40px;display:none}
+#set.on{display:block}
+#set h2{font:800 28px/1.1 "Inter Tight",sans-serif;margin:0 0 4px}
+#set p{margin:4px 0 16px;color:#aaa;font-size:15px}
+#set label{display:block;margin:14px 0 4px;font-weight:600}
+#set input[type=text],#set input[type=number],#set input[type=time]{width:100%;font:16px Inter,sans-serif;padding:10px;border-radius:8px;border:1px solid #444;background:#1d1d1d;color:#fff}
+#set .row{display:flex;gap:12px;flex-wrap:wrap}
+#set .row>div{flex:1 1 140px}
+#set .chk{display:flex;gap:10px;align-items:center;margin-top:14px;font-weight:600}
+#set .chk input{width:22px;height:22px}
+#set .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+#set button{font:600 16px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:8px;border:0;cursor:pointer}
+#save{background:#0f8a4a;color:#fff}#cancel{background:#333;color:#fff}#signin{background:#2f6fde;color:#fff}#signout{background:#5a1a1a;color:#fff}
+#set small{display:block;color:#999;margin-top:4px;font-size:13px}
+</style>
+<section id="set" aria-label="Settings">
+  <h2>Door display settings</h2>
+  <p>Tap the faint gear in the top-right corner to open this screen.</p>
+  <label for="s_name">Name on the sign</label>
+  <input type="text" id="s_name" placeholder="Justin Lind">
+  <label for="s_huddle">Huddle event name (ignored as a meeting)</label>
+  <input type="text" id="s_huddle" placeholder="Coordination Huddle">
+  <label for="s_hide">Hide titles containing (comma-separated)</label>
+  <input type="text" id="s_hide" placeholder="HR, review, private">
+  <small>Matching meetings, and any marked Private in Outlook, show as "Private meeting".</small>
+  <div class="chk"><input type="checkbox" id="s_titles"><label for="s_titles" style="margin:0">Show meeting titles</label></div>
+  <div class="row">
+    <div><label for="s_start">Workday starts</label><input type="time" id="s_start"></div>
+    <div><label for="s_end">Workday ends</label><input type="time" id="s_end"></div>
+  </div>
+  <small>Outside these hours (and on weekends) the screen goes black to save battery and the display.</small>
+  <label for="s_poll">Refresh every (seconds)</label>
+  <input type="number" id="s_poll" min="15" max="300">
+  <div class="chk"><input type="checkbox" id="s_demo"><label for="s_demo" style="margin:0">Demo mode (sample data, no sign-in)</label></div>
+  <label for="s_client">Microsoft 365 app (client) ID</label>
+  <input type="text" id="s_client" placeholder="From IT's app registration">
+  <label for="s_tenant">Tenant ID</label>
+  <input type="text" id="s_tenant" placeholder="From IT's app registration">
+  <div class="btns">
+    <button id="save">Save</button><button id="cancel">Close</button>
+    <button id="signin">Sign in to Microsoft 365</button><button id="signout">Sign out</button>
+  </div>
+  <p id="acct" style="margin-top:16px"></p>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const DEF={name:'Justin Lind',huddle:'Coordination Huddle',hide:'',titles:true,start:'07:00',end:'17:30',poll:30,demo:false,client:'5adada4b-8a6b-4d3d-9322-44467761e1d2',tenant:'a3e1f118-62b2-42da-bb1e-ce1371f5a2ba'};
+let cfg={...DEF};
+try{cfg={...DEF,...JSON.parse(localStorage.getItem('doorcfg')||'{}')}}catch(e){}
+const saveCfg=()=>{try{localStorage.setItem('doorcfg',JSON.stringify(cfg))}catch(e){}};
+const SCOPES=['Calendars.Read','Presence.Read'];
+let msal=null,timer=null,demoI=0;
+
+/* ---------- display ---------- */
+const COL={red:'var(--red)',yel:'var(--yel)',grn:'var(--grn)',gry:'var(--gry)',off:'var(--off)'};
+function show(s){
+  document.body.style.background=COL[s.color];
+  document.body.classList.toggle('yel',s.color==='yel');
+  $('who').textContent=s.color==='off'?'':cfg.name;
+  $('head').textContent=s.head||'';
+  $('what').textContent=s.what||'';
+  $('until').textContent=s.until||'';
+  $('dnd').hidden=!s.dnd;
+  $('next').textContent=s.next||'';
+  $('err').textContent=s.err||'';
+}
+const fmt=d=>d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+
+/* ---------- rules ---------- */
+function titleOf(ev){
+  const hide=cfg.hide.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
+  const t=(ev.subject||'').trim();
+  if(!cfg.titles||ev.sensitivity==='private'||ev.sensitivity==='confidential'||hide.some(h=>t.toLowerCase().includes(h)))return 'Private meeting';
+  return t||'Meeting';
+}
+function isMeeting(ev){
+  return !ev.isAllDay&&!ev.isCancelled&&ev.showAs!=='free'&&ev.showAs!=='workingElsewhere'
+    &&(ev.subject||'').trim().toLowerCase()!==cfg.huddle.trim().toLowerCase();
+}
+function decide(events,presence,now){
+  const meet=events.filter(isMeeting).map(e=>({...e,s:new Date(e.start),e:new Date(e.end)}));
+  const cur=meet.filter(m=>m.s<=now&&m.e>now).sort((a,b)=>b.e-a.e)[0];
+  const nxt=meet.filter(m=>m.s>now).sort((a,b)=>a.s-b.s)[0];
+  const next=nxt?`Next: ${titleOf(nxt)} at ${fmt(nxt.s)}`:'';
+  const act=presence?.activity||'',av=presence?.availability||'';
+  if(cur)return{color:'red',head:'IN A MEETING',what:titleOf(cur),until:`Until ${fmt(cur.e)}`,dnd:true,next};
+  if(av==='DoNotDisturb'||act==='Presenting'||act==='Focusing')return{color:'red',head:'DO NOT DISTURB',what:act==='Presenting'?'Presenting':'Focus time',dnd:true,next};
+  if(['InACall','InAConferenceCall','InAMeeting'].includes(act))return{color:'yel',head:'ON A CALL',what:`In ${cfg.huddle||'huddle'}`,until:'OK to knock',next};
+  if(['Away','BeRightBack'].includes(av))return{color:'gry',head:'AWAY',what:'Away from desk',next};
+  if(['Offline','PresenceUnknown'].includes(av)||act==='OffWork')return{color:'gry',head:'OUT',what:'Not at my desk',next};
+  return{color:'grn',head:'AVAILABLE',what:'Come on in',next};
+}
+function offHours(now){
+  const d=now.getDay();if(d===0||d===6)return true;
+  const m=now.getHours()*60+now.getMinutes(),p=t=>{const[a,b]=t.split(':').map(Number);return a*60+b};
+  return m<p(cfg.start)||m>=p(cfg.end);
+}
+
+/* ---------- demo data ---------- */
+function demo(now){
+  const at=(h,m)=>{const d=new Date(now);d.setHours(h,m,0,0);return d.toISOString()};
+  const h=now.getHours();
+  const states=[
+    {ev:[{subject:'MS1185 P200 Coordination',start:at(h,0),end:at(h+1,0),showAs:'busy'},{subject:'Detailer weekly sync',start:at(h+2,0),end:at(h+2,30),showAs:'busy'}],pr:{availability:'Busy',activity:'InAMeeting'}},
+    {ev:[{subject:'Coordination Huddle',start:at(0,0),end:at(23,59),isAllDay:true,showAs:'busy'},{subject:'Detailer weekly sync',start:at(h+1,0),end:at(h+1,30),showAs:'busy'}],pr:{availability:'Busy',activity:'InAConferenceCall'}},
+    {ev:[],pr:{availability:'Available',activity:'Available'}},
+    {ev:[],pr:{availability:'Away',activity:'Away'}}
+  ];
+  return states[demoI++%states.length];
+}
+
+/* ---------- Microsoft 365 ---------- */
+function loadMsal(){
+  return new Promise((res,rej)=>{
+    if(window.msal)return res();
+    const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/lib/msal-browser.min.js';
+    s.onload=res;s.onerror=()=>rej(new Error('Could not load Microsoft sign-in library'));
+    document.head.appendChild(s);
+  });
+}
+async function initMsal(){
+  if(!cfg.client||!cfg.tenant)throw new Error('Add the app ID and tenant ID in settings');
+  await loadMsal();
+  msal=new window.msal.PublicClientApplication({auth:{clientId:cfg.client,authority:`https://login.microsoftonline.com/${cfg.tenant}`,redirectUri:location.origin+location.pathname},cache:{cacheLocation:'localStorage'}});
+  await msal.handleRedirectPromise();
+  const a=msal.getAllAccounts()[0];
+  if(a)msal.setActiveAccount(a);
+  $('acct').textContent=a?`Signed in as ${a.username}`:'Not signed in';
+}
+async function token(){
+  const account=msal.getActiveAccount();
+  if(!account)throw new Error('Not signed in. Open settings and tap Sign in.');
+  try{return(await msal.acquireTokenSilent({scopes:SCOPES,account})).accessToken}
+  catch(e){throw new Error('Sign-in expired. Open settings and tap Sign in.')}
+}
+async function graph(path,t){
+  const r=await fetch('https://graph.microsoft.com/v1.0'+path,{headers:{Authorization:'Bearer '+t}});
+  if(!r.ok)throw new Error(`Microsoft 365 error ${r.status}`);
+  return r.json();
+}
+async function live(now){
+  const t=await token();
+  const s=new Date(now);s.setHours(0,0,0,0);const e=new Date(s);e.setDate(e.getDate()+1);
+  const q=`/me/calendarView?startDateTime=${s.toISOString()}&endDateTime=${e.toISOString()}&$select=subject,start,end,isAllDay,isCancelled,showAs,sensitivity&$top=50`;
+  const [cal,pr]=await Promise.all([graph(q,t),graph('/me/presence',t).catch(()=>null)]);
+  const ev=(cal.value||[]).map(x=>({...x,start:x.start.dateTime+'Z',end:x.end.dateTime+'Z'}));
+  return{ev,pr};
+}
+
+/* ---------- loop ---------- */
+async function tick(){
+  const now=new Date();
+  if(offHours(now)&&!cfg.demo){show({color:'off'});return}
+  try{
+    const {ev,pr}=cfg.demo?demo(now):await live(now);
+    const st=decide(ev,pr,now);
+    if(cfg.demo)st.err='Demo mode, sample data';
+    show(st);
+  }catch(e){show({color:'gry',head:'STATUS UNKNOWN',what:'Please knock',err:e.message})}
+}
+function start(){
+  clearInterval(timer);tick();
+  timer=setInterval(tick,(cfg.demo?6:Math.max(15,cfg.poll))*1000);
+}
+
+/* ---------- keep screen awake, avoid OLED burn-in ---------- */
+async function wake(){try{await navigator.wakeLock?.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
+setInterval(()=>{const x=Math.round(Math.random()*16-8),y=Math.round(Math.random()*16-8);$('sign').style.transform=`translate(${x}px,${y}px)`},60000);
+
+/* ---------- settings ---------- */
+const F={name:'s_name',huddle:'s_huddle',hide:'s_hide',start:'s_start',end:'s_end',poll:'s_poll',client:'s_client',tenant:'s_tenant'};
+function openSet(){
+  for(const[k,id]of Object.entries(F))$(id).value=cfg[k];
+  $('s_titles').checked=cfg.titles;$('s_demo').checked=cfg.demo;
+  $('set').classList.add('on');
+}
+$('gear').addEventListener('click',openSet);
+$('cancel').addEventListener('click',()=>$('set').classList.remove('on'));
+$('save').addEventListener('click',async()=>{
+  for(const[k,id]of Object.entries(F))cfg[k]=k==='poll'?Number($(id).value)||30:$(id).value.trim();
+  cfg.titles=$('s_titles').checked;cfg.demo=$('s_demo').checked;
+  saveCfg();$('set').classList.remove('on');
+  if(!cfg.demo){try{await initMsal()}catch(e){show({color:'gry',head:'SETUP NEEDED',err:e.message});return}}
+  start();
+});
+$('signin').addEventListener('click',async()=>{
+  try{cfg.client=$('s_client').value.trim();cfg.tenant=$('s_tenant').value.trim();saveCfg();await initMsal();await msal.loginRedirect({scopes:SCOPES})}
+  catch(e){$('acct').textContent=e.message}
+});
+$('signout').addEventListener('click',async()=>{
+  try{if(msal){const a=msal.getActiveAccount();await msal.logoutRedirect({account:a})}}catch(e){$('acct').textContent=e.message}
+});
+
+/* ---------- boot ---------- */
+(async()=>{
+  wake();
+  if(!cfg.demo){try{await initMsal()}catch(e){show({color:'gry',head:'SETUP NEEDED',err:e.message});return}}
+  start();
+})();
+}
+</script>
+</body>
+</html>
